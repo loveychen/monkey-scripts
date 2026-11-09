@@ -27,6 +27,19 @@ export function citationMetadataDate(value, timeZone = 'Asia/Shanghai') {
   return calendar;
 }
 
+export function wechatArticleRoute(url) {
+  if (url.hostname !== 'mp.weixin.qq.com') return null;
+  const short = url.pathname.match(/^\/s\/([\w-]+)\/?$/)?.[1];
+  if (short) return { id: short, pathname: '/s/' + short, params: [] };
+  if (!/^\/s\/?$/.test(url.pathname)) return null;
+  const biz = url.searchParams.get('__biz'), mid = url.searchParams.get('mid'), idx = url.searchParams.get('idx');
+  if (!biz || !/^[A-Za-z0-9_+/-]{1,128}={0,2}$/.test(biz) || !/^\d+$/.test(mid || '') || !/^\d+$/.test(idx || '')) return null;
+  const params = [['__biz', biz], ['mid', mid], ['idx', idx]];
+  const sn = url.searchParams.get('sn');
+  if (sn && /^[a-f0-9]{32}$/i.test(sn)) params.push(['sn', sn]);
+  return { id: [biz, mid, idx].join(':'), pathname: '/s', params };
+}
+
 export function citationURL(value) {
   const raw = String(value ?? '').trim();
   if (/[\u0000-\u0020\u007f]/.test(raw)) throw new Error('来源链接不能包含空白或控制字符。');
@@ -40,6 +53,12 @@ export function citationURL(value) {
     url.hostname = 'x.com'; url.protocol = 'https:'; url.port = '';
     url.pathname = url.pathname.toLowerCase().replace(/\/$/, ''); url.search = ''; url.hash = '';
   }
+  const wechat = wechatArticleRoute(url);
+  if (wechat) {
+    url.pathname = wechat.pathname;
+    url.search = new URLSearchParams(wechat.params).toString();
+    url.hash = '';
+  }
   return url.href.replace(/[{}]/g, char => encodeURIComponent(char));
 }
 
@@ -51,9 +70,10 @@ export function citationKey(url) {
   if (xId) return 'x' + xId;
   const id = parsed.pathname.match(/^\/p\/(\d+)\/?$/)?.[1];
   if (id) return 'zhihu' + id;
+  const wechat = wechatArticleRoute(parsed);
   let hash = 2166136261;
-  for (const char of url) hash = Math.imul(hash ^ char.codePointAt(0), 16777619);
-  return 'web' + (hash >>> 0).toString(16);
+  for (const char of wechat?.id || url) hash = Math.imul(hash ^ char.codePointAt(0), 16777619);
+  return (wechat ? 'wechat' : 'web') + (hash >>> 0).toString(16);
 }
 
 export function escapeBibTeX(value) {
@@ -123,6 +143,8 @@ export function readCitationMetadata(doc, article, currentURL, now = new Date())
     try {
       const candidate = citationURL(new URL(value, currentURL).href);
       if (xIdentity(url) && xIdentity(candidate)) return xIdentity(url) === xIdentity(candidate);
+      const wechat = wechatArticleRoute(new URL(url));
+      if (wechat) return wechat.id === wechatArticleRoute(new URL(candidate))?.id;
       return new URL(candidate).pathname.replace(/\/$/, '') === new URL(url).pathname.replace(/\/$/, '') && new URL(candidate).origin === new URL(url).origin;
     } catch (_) { return false; }
   };
@@ -150,17 +172,23 @@ export function readCitationMetadata(doc, article, currentURL, now = new Date())
   }
   const authorElement = article.rootEl.querySelector('.Post-Author .AuthorInfo-name, .Post-Author [itemprop="name"], .Post-Author a[href*="/people/"], .Post-Author a[href*="/org/"]');
   const structuredAuthors = structured?.author ? (Array.isArray(structured.author) ? structured.author : [structured.author]) : [];
-  const directAuthor = article.site === 'x' ? citationLine(article.authorName || article.authorEl?.textContent) : citationLine(authorElement?.textContent);
+  const directAuthor = article.site === 'zhihu' || !article.site
+    ? citationLine(authorElement?.textContent)
+    : citationLine(article.authorName || article.authorEl?.textContent);
   const headAuthor = headMatches ? citationLine(headMeta('author')) : '';
   const author = directAuthor || structuredAuthors.map(item => citationLine(typeof item === 'string' ? item : item?.name)).filter(Boolean).join(' and ') || (/^https?:\/\//i.test(headAuthor) ? '' : headAuthor);
   const elementDate = name => {
-    const el = [...article.rootEl.querySelectorAll(`[itemprop~="${name}"]`)].find(node => article.site !== 'x' || !article.richEl.contains(node));
+    const el = [...article.rootEl.querySelectorAll(`[itemprop~="${name}"]`)].find(node =>
+      (article.site !== 'x' && article.site !== 'wechat') || !article.richEl.contains(node));
     return el ? metadataDate(el.getAttribute('datetime') || el.getAttribute('content') || el.textContent) : '';
   };
   const timeElement = article.rootEl.querySelector('.ContentItem-time');
   const timeText = timeElement ? [timeElement.textContent, timeElement.getAttribute('title'), timeElement.getAttribute('aria-label'), timeElement.getAttribute('data-tooltip')].filter(Boolean).join(' ') : '';
   const labeledDate = label => citationDate(timeText.match(new RegExp(`(?:${label})\\s*(\\d{4}(?:-\\d{1,2}-\\d{1,2}|年\\d{1,2}月\\d{1,2}日))`))?.[1]);
-  const published = (article.site === 'x' ? metadataDate(article.timeEl?.getAttribute('datetime')) : labeledDate('发布于|发表于')) || elementDate('datePublished') || metadataDate(structured?.datePublished) || (headMatches ? metadataDate(headMeta('article:published_time') || headMeta('datePublished')) : '');
+  const visiblePublished = article.site === 'wechat'
+    ? metadataDate(article.timeEl?.getAttribute('datetime')) || citationDate(article.timeEl?.textContent)
+    : article.site === 'x' ? metadataDate(article.timeEl?.getAttribute('datetime')) : labeledDate('发布于|发表于');
+  const published = visiblePublished || elementDate('datePublished') || metadataDate(structured?.datePublished) || (headMatches ? metadataDate(headMeta('article:published_time') || headMeta('datePublished')) : '');
   const modified = (article.site === 'x' ? '' : labeledDate('编辑于|更新于')) || elementDate('dateModified') || metadataDate(structured?.dateModified) || (headMatches ? metadataDate(headMeta('article:modified_time') || headMeta('dateModified')) : '');
   const accessed = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   return { title, author, authorLiteral: true, published, modified, accessed, url, key: citationKey(url) };

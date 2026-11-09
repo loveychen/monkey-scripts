@@ -91,6 +91,10 @@ html[data-zr-active="on"] :is(.Post-RichText, [data-zr-role="content"]) table { 
 html[data-zr-active="on"] :is(.Post-RichText, [data-zr-role="content"]) td,
 html[data-zr-active="on"] :is(.Post-RichText, [data-zr-role="content"]) th { border-color: var(--zr-rule) !important; }
 html[data-zr-active="on"] :is(.ContentItem-time, [data-zr-role="time"]) { color: var(--zr-muted) !important; margin-top: 40px; }
+html[data-zr-active="on"][data-zr-site="wechat"] [data-zr-role="article"] :is(#meta_content,#js_author_name,#js_name,#publish_time) { color: var(--zr-muted) !important; }
+html[data-zr-active="on"][data-zr-site="wechat"] [data-zr-role="article"] :is(#js_cmt_area,#js_pc_qr_code):not([data-zr-role="content"] *) { display: none !important; }
+html[data-zr-active="on"][data-zr-site="wechat"][data-zr-theme="dark"] [data-zr-role="content"] :is(p,section,span,div,strong,em,li)[style*="color:"] { color: inherit !important; }
+html[data-zr-active="on"][data-zr-site="wechat"][data-zr-theme="dark"] [data-zr-role="content"] :is(p,section,span,div)[style*="background-color:"] { background-color: transparent !important; }
 #zr-launcher, #zr-toolbar, #zr-toolbar *, #zr-launcher * { box-sizing: border-box; }
 /* X applies its own text styles to nested spans and Draft blocks. */
 html[data-zr-active="on"][data-zr-site="x"] [data-zr-role="content"] { display: block !important; }

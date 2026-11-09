@@ -292,7 +292,10 @@
     return Object.fromEntries(Object.entries(raw).filter(([url, p]) => {
       let articleURL;
       try { articleURL = new URL(url); } catch (_) { return false; }
-      return ['http:', 'https:'].includes(articleURL.protocol) && !articleURL.search && !articleURL.hash && Sites.articlePath(articleURL.pathname) && p && typeof p === 'object' &&
+      const validArticle = articleURL.hostname === 'mp.weixin.qq.com'
+        ? Citation.wechatArticleRoute(articleURL)
+        : !articleURL.search && Sites.articlePath(articleURL.pathname);
+      return ['http:', 'https:'].includes(articleURL.protocol) && !articleURL.hash && validArticle && p && typeof p === 'object' &&
         Number.isFinite(p.updatedAt) && p.updatedAt > Date.now() - POSITION_TTL &&
         typeof p.text === 'string' && p.text.length <= 120 && typeof p.id === 'string' && p.id.length <= 200 &&
         Number.isFinite(p.fraction) && p.fraction >= 0 && p.fraction <= 1 &&
@@ -459,6 +462,7 @@
   function toggleComments() {
     if (!state.ui || !state.article) return;
     if (state.article.site === 'x') { showStatus('请退出阅读，使用 X 原页的回复入口。'); return; }
+    if (state.article.site === 'wechat') { showStatus('请退出阅读，使用公众号原页的留言入口。'); return; }
     const button = state.ui.toolbar.querySelector('[data-zr-act="comments"]');
     if (state.comments.length) {
       clearCommentMarkers(); hideNonArticle(state.article.rootEl);
@@ -493,7 +497,11 @@
     if (!state.active || state.viewer || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const image = event.target.closest('img');
     if (!image || (!state.article.richEl.contains(image) && image !== state.article.coverEl) || image.getBoundingClientRect().width < 48 || image.classList.contains('ztext-math') || image.src.includes('/profile_images/')) return;
-    const source = image.currentSrc || image.src;
+    let source = image.currentSrc || image.src;
+    if (state.article.site === 'wechat' && (!source || image.naturalWidth < 2)) {
+      const deferred = image.getAttribute('data-src');
+      if (/^https:\/\/mmbiz\.(?:qpic|qlogo)\.cn\//i.test(deferred || '')) source = deferred;
+    }
     if (!source || !/^(https?:|data:image\/|blob:)/i.test(source)) return;
     event.preventDefault(); event.stopPropagation(); stopResumeTracking();
     const overlay = document.createElement('div'); overlay.id = 'zr-image-viewer';
@@ -670,7 +678,12 @@
     if (!state.ui || !state.article || routeKey() !== state.articleKey) return;
     const panel = state.ui.citation;
     let data;
-    try { data = Citation.readCitationMetadata(document, state.article, routeKey()); }
+    try {
+      // WeChat fills its byline and date after the article body is mounted.
+      const article = state.article.site === 'wechat' ? Sites.findSiteArticle(document, location.href) : state.article;
+      if (!article || article.richEl !== state.article.richEl) return;
+      data = Citation.readCitationMetadata(document, article, routeKey());
+    }
     catch (error) { showStatus(error.message); return; }
     for (const name of ['title', 'author', 'published', 'accessed', 'url', 'key']) panel.querySelector(`[name="${name}"]`).value = data[name];
     panel.querySelector('[name="authorLiteral"]').checked = true;
@@ -1074,7 +1087,8 @@
   /* ------------------------------------------------------------ 路由变化 */
 
   function routeKey() {
-    return Citation.canonicalArticleURL(location.origin + location.pathname);
+    const search = location.hostname === 'mp.weixin.qq.com' ? location.search : '';
+    return Citation.canonicalArticleURL(location.origin + location.pathname + search);
   }
 
   function handleRouteChange() {

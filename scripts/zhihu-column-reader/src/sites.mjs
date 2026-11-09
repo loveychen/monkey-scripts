@@ -1,4 +1,6 @@
 // Platform DOM contracts are kept separate from reading state and rendering.
+import { wechatArticleRoute } from './citation.mjs';
+
 export function articlePath(pathname) {
   let match = pathname.match(/^\/p\/([^/]+)\/?$/);
   if (match) return { site: 'zhihu', id: match[1] };
@@ -23,7 +25,24 @@ export function headingLevel(node) {
 }
 
 export function findSiteArticle(doc, currentURL) {
-  const route = articlePath(new URL(currentURL).pathname);
+  const url = new URL(currentURL);
+  if (url.hostname === 'mp.weixin.qq.com') {
+    if (!wechatArticleRoute(url)) return null;
+    const richEl = doc.querySelector('#js_content');
+    const titleEl = doc.querySelector('#activity-name');
+    if (!richEl || !titleEl || !titleEl.textContent.trim() || richEl.contains(titleEl) ||
+      [richEl, titleEl].some(el => el.closest('[hidden],[aria-hidden="true"],[contenteditable="true"]')) ||
+      (!richEl.textContent.trim() && !richEl.querySelector('img,video,pre,svg'))) return null;
+    let rootEl = richEl.parentElement;
+    while (rootEl && rootEl !== doc.body && !rootEl.contains(titleEl)) rootEl = rootEl.parentElement;
+    if (!rootEl || rootEl === doc.body || rootEl === doc.documentElement) return null;
+    const outsideBody = el => el && !richEl.contains(el);
+    const authorEl = ['#js_author_name', '#js_name', '#js_profile_qrcode .profile_nickname']
+      .map(selector => rootEl.querySelector(selector)).find(el => outsideBody(el) && el.textContent.trim());
+    const timeEl = rootEl.querySelector('#publish_time');
+    return { site: 'wechat', rootEl, titleEl, richEl, authorEl, timeEl: outsideBody(timeEl) ? timeEl : null };
+  }
+  const route = articlePath(url.pathname);
   if (!route) return null;
   if (route.site === 'zhihu') {
     const rootEl = doc.querySelector('article.Post-Main');

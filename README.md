@@ -6,7 +6,7 @@
 
 | 脚本 | 作用范围与功能 | 安装 | 源码与说明 |
 | --- | --- | --- | --- |
-| 知乎专栏 · 沉浸阅读 | 知乎专栏文章；主题、阅读宽度、断点续读、目录、图片、BibTeX 与摘录出处 | [Greasy Fork](https://greasyfork.org/zh-CN/scripts/603576) | [scripts/zhihu-column-reader](scripts/zhihu-column-reader/) |
+| 知乎专栏 · 沉浸阅读 | 知乎专栏、X Articles、微信公众号；主题、阅读宽度、断点续读、目录、图片、BibTeX 与摘录出处 | [Greasy Fork](https://greasyfork.org/zh-CN/scripts/603576) | [scripts/zhihu-column-reader](scripts/zhihu-column-reader/) |
 
 建议从 Greasy Fork 安装，各脚本的安装要求和使用方法见对应目录。仓库中的 `.user.js` 是完整安装文件，`.meta.js` 仅包含元信息。
 
