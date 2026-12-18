@@ -248,8 +248,10 @@
     }
     if (article.site === 'x') {
       markPath(article.richEl.parentElement);
-      if (article.authorEl) markPath(article.authorEl.parentElement);
-      if (article.timeEl) markPath(article.timeEl.parentElement);
+      // Keep the new byline's flex layout intact instead of flattening its nested rows.
+      for (const el of [article.authorEl, article.timeEl]) {
+        if (el && !el.closest('[data-article-part="byline"]')) markPath(el.parentElement);
+      }
     }
     HTML.setAttribute('data-zr-site', article.site);
   }
@@ -875,7 +877,7 @@
     btn.type = 'button';
     btn.className = 'zr-launcher';
     btn.title = `沉浸阅读（${SHORTCUT}）`;
-    btn.setAttribute('aria-label', '进入知乎专栏沉浸阅读');
+    btn.setAttribute('aria-label', '进入沉浸阅读');
     btn.innerHTML = `${ICONS.book}<span>沉浸阅读</span><kbd>${SHORTCUT}</kbd>`;
     btn.addEventListener('click', () => { state.userNavigated = false; enterReader(); });
     document.body.appendChild(btn);
