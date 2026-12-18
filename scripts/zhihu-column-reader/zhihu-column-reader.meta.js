@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎专栏 · 沉浸阅读
 // @namespace    local.zhihu-column-reader
-// @version      1.7.0
+// @version      1.7.1
 // @description  知乎专栏、X Articles 和微信公众号沉浸阅读，支持主题、目录、图片、断点续读、BibTeX 和摘录出处。
 // @homepageURL  https://greasyfork.org/zh-CN/scripts/603576
 // @supportURL   https://greasyfork.org/zh-CN/scripts/603576/feedback

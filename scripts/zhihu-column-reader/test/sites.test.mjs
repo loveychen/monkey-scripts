@@ -36,6 +36,44 @@ test('signed-out article uses explicit body and title rather than arbitrary main
   doc.querySelector('.x-article-body').remove(); assert.equal(findSiteArticle(doc, url), null);
 });
 
+function divArticle() {
+  return parseHTML(`<html><body><div><nav><h1>Navigation</h1></nav>
+    <div id="story"><a data-article-part="cover" href="/addyosmani/article/${id}/media/123"><img alt="Cover"></a>
+      <h1 data-article-part="title">New X layout</h1><div data-article-part="byline"><a href="/addyosmani">Addy Osmani</a></div>
+      <a href="/addyosmani/status/${id}/analytics">Views</a>
+      <div><div class="x-article-body"><h1>Section</h1><p>Body</p>
+        <a href="/another/article/321">Quoted article</a></div></div>
+    </div></div></body></html>`).document;
+}
+
+test('div-only X layout binds the closest title, author and cover to the current article', () => {
+  const doc = divArticle(), story = doc.querySelector('#story');
+  const article = findSiteArticle(doc, url);
+  assert.ok(article?.rootEl === story);
+  assert.equal(article.titleEl.textContent, 'New X layout');
+  assert.equal(article.authorName, 'Addy Osmani');
+  assert.equal(article.coverEl, story.querySelector('img'));
+  assert.equal(findSiteArticle(doc, 'https://x.com/addyosmani/article/321'), null);
+  story.querySelector('a').remove();
+  assert.equal(findSiteArticle(doc, 'https://x.com/addyosmani/article/321'), null);
+  assert.equal(findSiteArticle(doc, url).rootEl, story);
+});
+
+test('div-only X layout rejects ambiguous, hidden, editable and incomplete articles', () => {
+  const doc = divArticle(), story = doc.querySelector('#story');
+  for (const attr of ['aria-hidden', 'contenteditable']) {
+    story.setAttribute(attr, 'true');
+    assert.equal(findSiteArticle(doc, url), null);
+    story.removeAttribute(attr);
+  }
+  const second = story.cloneNode(true);
+  story.after(second);
+  assert.equal(findSiteArticle(doc, url), null);
+  second.remove();
+  story.querySelector('h1').remove();
+  assert.equal(findSiteArticle(doc, url), null);
+});
+
 test('hidden, editor and mismatched article identities fail safely', () => {
   const doc = xDOM(); doc.querySelector('[data-testid="twitterArticleReadView"]').hidden = true;
   assert.equal(findSiteArticle(doc, url), null);

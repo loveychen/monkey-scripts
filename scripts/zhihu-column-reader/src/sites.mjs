@@ -24,6 +24,20 @@ export function headingLevel(node) {
   return /longform-header-one/.test(node.className) ? 1 : 2;
 }
 
+// X can render the entire article in divs, without an article or main landmark.
+function findXWrapper(richEl, available) {
+  const doc = richEl.ownerDocument;
+  for (let rootEl = richEl.parentElement; rootEl && rootEl !== doc.body && rootEl !== doc.documentElement; rootEl = rootEl.parentElement) {
+    const titles = [...rootEl.querySelectorAll('h1, [data-article-part="title"]')].filter(el =>
+      !el.closest('.x-article-body, nav, aside, [role="navigation"], [role="dialog"], [role="tooltip"]') &&
+      available(el) && el.textContent.trim());
+    if (!titles.length) continue;
+    if (titles.length !== 1 || [...rootEl.querySelectorAll('.x-article-body')].filter(available).length !== 1) return null;
+    return { rootEl, richEl, titleEl: titles[0] };
+  }
+  return null;
+}
+
 export function findSiteArticle(doc, currentURL) {
   const url = new URL(currentURL);
   if (url.hostname === 'mp.weixin.qq.com') {
@@ -63,15 +77,24 @@ export function findSiteArticle(doc, currentURL) {
   }
   if (!candidates.length) {
     for (const richEl of doc.querySelectorAll('.x-article-body')) {
-      if (!available(richEl)) continue;
+      if (!available(richEl) || richEl.closest('[contenteditable="true"], [role="dialog"], [role="tooltip"]')) continue;
       const rootEl = richEl.closest('article') || richEl.closest('main');
-      const titleEl = rootEl && [...rootEl.querySelectorAll('h1')].find(el => !richEl.contains(el));
-      if (rootEl && titleEl) candidates.push({ rootEl, richEl, titleEl });
+      if (rootEl) {
+        const titleEl = [...rootEl.querySelectorAll('h1')].find(el => !richEl.contains(el) && available(el));
+        if (titleEl) candidates.push({ rootEl, richEl, titleEl });
+      } else {
+        const article = findXWrapper(richEl, available);
+        if (article) candidates.push(article);
+      }
     }
   }
   const scopeFor = item => item.rootEl.closest('article[data-testid="tweet"]') || item.rootEl.parentElement?.closest('article[data-testid="tweet"]') || item.rootEl;
   const linkedIds = item => [...scopeFor(item).querySelectorAll('a[href]')].filter(link => !item.richEl.contains(link)).map(link => {
-    try { return new URL(link.getAttribute('href'), currentURL).pathname.match(/^\/[^/]+\/(?:status|article)\/(\d+)\/?$/)?.[1]; } catch (_) { return null; }
+    try {
+      const target = new URL(link.getAttribute('href'), currentURL);
+      if (!/^(?:www\.)?(?:x|twitter)\.com$/.test(target.hostname)) return null;
+      return target.pathname.match(/^\/[^/]+\/(?:status|article)\/(\d+)(?:\/analytics|\/media\/\d+)?\/?$/)?.[1];
+    } catch (_) { return null; }
   }).filter(Boolean);
   const bound = candidates.filter(item => linkedIds(item).includes(route.id));
   const eligible = bound.length ? bound : candidates.filter(item => linkedIds(item).length === 0);
@@ -94,5 +117,6 @@ export function findSiteArticle(doc, currentURL) {
     try { return href && new RegExp(`^/[^/]+/(?:status|article)/${route.id}/?$`).test(new URL(href, currentURL).pathname); } catch (_) { return false; }
   }) || (times.length === 1 && scope === article.rootEl ? times[0] : null);
   return { ...article, site: 'x', authorEl, authorName, timeEl, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    coverEl: [...article.rootEl.querySelectorAll('[data-testid="tweetPhoto"] img')].find(img => !article.richEl.contains(img)) || null };
+    coverEl: [...article.rootEl.querySelectorAll('[data-testid="tweetPhoto"] img, [data-article-part="cover"] img')]
+      .find(img => !article.richEl.contains(img)) || null };
 }

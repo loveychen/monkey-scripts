@@ -53,6 +53,26 @@ test('full built script enters and exits without replacing the original X articl
   } finally { app.cleanup(); }
 });
 
+test('built script preserves the new X byline layout, indexes headings and restores the page', async () => {
+  const app = runtime('/example/article/2133563042919244000', `<html><body><div>
+    <div><h1 data-article-part="title">Article title</h1>
+      <div data-article-part="byline"><div><a href="/example">Example</a></div>
+        <span><time datetime="2026-12-17T14:00:43Z">Dec 17</time></span></div>
+      <div data-article-part="body"><div class="x-article-body"><h2>Section</h2><p>Text</p></div></div>
+    </div><aside>More articles</aside></div></body></html>`);
+  try {
+    await sleep(90);
+    const { document: doc, window } = app;
+    assert.equal(doc.documentElement.getAttribute('data-zr-site'), 'x');
+    assert.equal(doc.querySelector('[data-zr-role="author"]').textContent, 'Example');
+    assert.equal(doc.querySelector('[data-article-part="byline"] [data-zr-path]'), null);
+    assert.equal(doc.querySelector('#zr-toc .zr-toc-list button').textContent, 'Section');
+    assert.ok(doc.querySelector('aside').hasAttribute('data-zr-hidden'));
+    doc.querySelector('[data-zr-act="exit"]').dispatchEvent(new window.Event('click', { bubbles: true }));
+    assert.equal(doc.querySelectorAll('[data-zr-role],[data-zr-path],[data-zr-hidden]').length, 0);
+  } finally { app.cleanup(); }
+});
+
 test('built script reads a WeChat long URL and restores the original article on exit', async () => {
   const app = runtime('https://mp.weixin.qq.com/s?mid=123&idx=1&__biz=MzA%3D&scene=1',
     '<html><head><title>公众号测试</title></head><body><main><article><h1 id="activity-name">公众号测试</h1><div id="meta_content"><a id="js_name">测试号</a><em id="publish_time">2026年11月9日</em></div><div id="js_content"><h2>章节</h2><p>公众号正文</p><img data-src="https://mmbiz.qpic.cn/fixture/photo"></div></article><aside id="other">其他内容</aside></main></body></html>');
